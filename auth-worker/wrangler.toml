@@ -19,7 +19,7 @@ APP_CONFIG = '''
     "http://localhost:3000"
   ],
   "blink": [
-    "https://tinykings.github.io",
+    "https://blink.tinyk.ing",
     "http://localhost:8000"
   ]
 }
