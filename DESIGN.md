@@ -80,7 +80,7 @@ One family, Plus Jakarta Sans. Hierarchy comes from size and weight, not font sw
 ## 4. Layout
 
 - **Phone and tablet (<1000px):** one column, 10–18px side padding, a translucent blurred footer (search, settings, add button, and a list/calendar switch in narrow desktop windows) that extends through the home-indicator inset. Phones reach the calendar by rotating: held sideways, it fills the screen and scrolls like the rest. A sync problem adds a small notice to the footer that opens Settings.
-- **Wide (≥1000px):** the list is a fixed column (`clamp(420px, 42vw, 560px)`) on the left with a 1px right divider; the calendar takes the remaining width on the right. The footer and undo toast align to that column.
+- **Wide (≥1000px):** the list is a fixed column (`clamp(420px, 42vw, 560px)`) on the left with a 1px right divider; the calendar takes the remaining width on the right. The footer aligns to that column.
 - **Installed PWA:** scrollbars hidden so it feels native, with pinch zoom left on for accessibility; desktop browsers keep thin scrollbars.
 
 ## 5. Components
@@ -92,7 +92,7 @@ One family, Plus Jakarta Sans. Hierarchy comes from size and weight, not font sw
 - **Checkbox:** 24px outlined circle (`--checkbox-border`); hover tints to accent; completing fills it with the accent (red if overdue) and draws a check, then the card fades and slides left.
 - **Times** display as `2 pm` / `9:30 am`, read the same way they sort (bare 1–6 is afternoon, 7–11 morning).
 - **Reschedule control:** a borderless chevron floated beside the title's first line, so longer titles keep the card's full width. With a mouse it appears only when the task is hovered (always shown on overdue tasks); on touch it's always visible. The menu offers Today, Tomorrow, the next four weekdays, Next week, and Pick a date…, and flips above when there's no room below.
-- **Completed** tasks collapse under today; an Undo toast follows each completion.
+- **Completed** tasks collapse under today, where they can be marked incomplete again. No completion popup is shown.
 
 ### Calendar
 - A sticky bar names the month in view, with Today when away from the current month. Weekday names sit in the bar on desktop. Months are reached by scrolling, not arrows.

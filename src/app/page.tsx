@@ -22,7 +22,6 @@ import CompletedTasksSection from '@/components/CompletedTasksSection';
 import GroupHeader from '@/components/GroupHeader';
 import SearchHeader from '@/components/SearchHeader';
 import TaskListEmptyState from '@/components/TaskListEmptyState';
-import UndoToast from '@/components/UndoToast';
 import { formatTaskDate, parseTaskDate } from '@/utils/taskDate';
 import { buildTaskGroups, getTaskDateLabel, TaskGroup, withEventsLast } from '@/utils/taskGroups';
 import { withRecurrencePreviews } from '@/utils/taskRecurrence';
@@ -54,8 +53,6 @@ export default function HomePage() {
   const [isSearchExpanded, setIsSearchExpanded] = useState(false);
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isCaptureUrl, setIsCaptureUrl] = useState<boolean | null>(null);
-  const [undoTask, setUndoTask] = useState<Task | null>(null);
-  const undoTimerRef = useRef<number | null>(null);
   const listScrollRef = useRef<HTMLElement | null>(null);
   const inlineCloseTimerRef = useRef<number | null>(null);
   const landscapeCalendarWasAutomaticRef = useRef(false);
@@ -263,45 +260,22 @@ export default function HomePage() {
     openTaskForm(date, null, 'calendar-overlay');
   }, [openTaskForm]);
 
-  const showUndo = useCallback((task: Task) => {
-    if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
-    setUndoTask(task);
-    undoTimerRef.current = window.setTimeout(() => {
-      setUndoTask(null);
-      undoTimerRef.current = null;
-    }, 5000);
-  }, []);
-
-  const handleUndoComplete = useCallback(() => {
-    if (!undoTask) return;
-    uncompleteTask(undoTask.id);
-    if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
-    undoTimerRef.current = null;
-    setUndoTask(null);
-  }, [undoTask, uncompleteTask]);
-
-  useEffect(() => () => {
-    if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current);
-  }, []);
-
   // Handle task completion with confirmation for future tasks
   const handleTaskComplete = useCallback((taskId: string, isTodayOrOverdue: boolean) => {
     const task = tasks.find(t => t.id === taskId);
     if (isTodayOrOverdue) {
       completeTask(taskId);
-      if (task) showUndo(task);
     } else if (task) {
       setConfirmCompleteTask(task);
     }
-  }, [tasks, completeTask, showUndo]);
+  }, [tasks, completeTask]);
 
   const handleConfirmComplete = useCallback(() => {
     if (confirmCompleteTask) {
       completeTask(confirmCompleteTask.id);
-      showUndo(confirmCompleteTask);
       setConfirmCompleteTask(null);
     }
-  }, [confirmCompleteTask, completeTask, showUndo]);
+  }, [confirmCompleteTask, completeTask]);
 
   const handleCloseModal = useCallback(() => {
     if (!isModalOpen || isInlineFormClosing) return;
@@ -608,14 +582,6 @@ export default function HomePage() {
           onSearch={handleSearchClick}
           onSettings={() => setIsSettingsOpen(true)}
           onAdd={openAddForm}
-        />
-      )}
-
-      {undoTask && (
-        <UndoToast
-          task={undoTask}
-          left={showSplitView ? `calc(${SPLIT_LIST_WIDTH} / 2)` : '50%'}
-          onUndo={handleUndoComplete}
         />
       )}
 
