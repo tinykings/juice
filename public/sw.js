@@ -1,11 +1,10 @@
-// Both filled in by scripts/postbuild.mjs. A new build gets a new cache, and
-// activating it removes the old one, so old hashed files don't pile up.
+// Both filled in by scripts/postbuild.mjs. Keep the shell and its hashed assets
+// together for the lifetime of a build, including while a new build downloads.
 const BUILD_ID = 'dev';
 const BUILD_ASSETS = [];
 
 const CACHE_NAME = `juice-${BUILD_ID}`;
 const STATIC_ASSETS = [
-  './',
   './index.html',
   './manifest.json',
   './icon-180.png',
@@ -17,93 +16,64 @@ const STATIC_ASSETS = [
   './add-task.png',
   ...BUILD_ASSETS
 ];
+const SHELL_URL = new URL('./index.html', self.location.href).href;
+const APP_URL = new URL('./', self.location.href);
+const ASSET_URLS = new Set(STATIC_ASSETS.map((url) => new URL(url, self.location.href).href));
 
-// Install event - cache static assets
 self.addEventListener('install', (event) => {
+  // A failed download must leave the current worker in place. Bypass the HTTP
+  // cache so an old index.html cannot be paired with a new build's scripts.
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      // Add files individually to handle missing files gracefully
-      return Promise.allSettled(
-        STATIC_ASSETS.map(url =>
-          cache.add(url).catch(err => {
-            console.warn(`Failed to cache ${url}:`, err);
-            return null;
-          })
-        )
-      );
-    })
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(
+      STATIC_ASSETS.map((url) => new Request(new URL(url, self.location.href), { cache: 'reload' }))
+    ))
   );
-  self.skipWaiting();
+  // Let an update wait until existing app windows close, so it cannot replace
+  // the assets underneath an open page. First installs activate automatically.
 });
 
-// Activate event - clean up old caches
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames
-          .filter((name) => name !== CACHE_NAME)
-          .map((name) => caches.delete(name))
-      );
-    })
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names
+      .filter((name) => name.startsWith('juice-') && name !== CACHE_NAME)
+      .map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
 
-function cacheResponse(request, response) {
-  if (!response.ok) return;
-  const responseClone = response.clone();
-  caches.open(CACHE_NAME).then((cache) => {
-    cache.put(request, responseClone);
-  });
-}
-
-function isNavigationOrHtmlRequest(request) {
-  return request.mode === 'navigate' ||
-    request.headers.get('accept')?.includes('text/html');
-}
-
-// Fetch event - network-first for app shell, stale-while-revalidate for static assets
 self.addEventListener('fetch', (event) => {
-  // Skip non-GET requests
-  if (event.request.method !== 'GET') return;
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
 
-  // Skip cross-origin requests (like Gist API)
-  if (!event.request.url.startsWith(self.location.origin)) return;
+  const isNavigation = request.mode === 'navigate' ||
+    request.headers.get('accept')?.includes('text/html');
+  const isAppPage = url.pathname === APP_URL.pathname || url.pathname === new URL(SHELL_URL).pathname;
 
-  if (isNavigationOrHtmlRequest(event.request)) {
-    event.respondWith(
-      fetch(event.request).then((response) => {
-        cacheResponse(event.request, response);
-        return response;
-      }).catch(() => {
-        return caches.match(event.request)
-          .then((cachedResponse) => cachedResponse || caches.match('./index.html'))
-          .then((fallback) => fallback || new Response('Offline', { status: 503 }));
-      })
-    );
-    return;
-  }
+  // Query parameters (capture links and OAuth callbacks) use the same shell;
+  // the page still reads them from window.location. Other routes stay on network.
+  if (isNavigation && !isAppPage) return;
+  if (!isNavigation && !ASSET_URLS.has(url.href)) return;
 
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      // Return cached response if available
-      if (cachedResponse) {
-        // Fetch and update cache in background
-        fetch(event.request).then((response) => {
-          cacheResponse(event.request, response);
-        }).catch(() => {});
-        return cachedResponse;
+  const cacheKey = isNavigation ? SHELL_URL : request;
+  const response = caches.open(CACHE_NAME).then(async (cache) => {
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+
+    // Normally everything is precached. Recover individual evicted entries on
+    // demand, and keep the worker alive until the cache write completes.
+    const fresh = await fetch(isNavigation ? SHELL_URL : request);
+    if (fresh.ok) {
+      try {
+        await cache.put(cacheKey, fresh.clone());
+      } catch {
+        // Storage pressure must not prevent a successful network load.
       }
+    }
+    return fresh;
+  }).catch(() => new Response('Offline', { status: 503 }));
 
-      // Otherwise fetch from network
-      return fetch(event.request).then((response) => {
-        // Cache successful responses
-        cacheResponse(event.request, response);
-        return response;
-      }).catch(() => {
-        return new Response('Offline', { status: 503 });
-      });
-    })
-  );
+  event.respondWith(response);
+  event.waitUntil(response.then(() => {}));
 });

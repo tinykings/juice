@@ -61,13 +61,19 @@ const assets = files
   .map((file) => `./${path.relative(OUT, file).split(path.sep).join('/')}`)
   .sort();
 
-const buildHash = createHash('sha256');
-buildHash.update(assets.join('\n'));
-buildHash.update(await readFile(path.join(OUT, 'index.html')));
-const buildId = buildHash.digest('hex').slice(0, 12);
-
 const workerPath = path.join(OUT, 'sw.js');
 const worker = await readFile(workerPath, 'utf8');
+const buildHash = createHash('sha256');
+buildHash.update(worker);
+buildHash.update(assets.join('\n'));
+// Include the shell and public assets too: changing an icon or the worker must
+// create a separate cache, even when Next's hashed bundles are unchanged.
+for (const file of files.filter((file) => !file.startsWith(path.join(OUT, '_next')) && file !== workerPath).sort()) {
+  buildHash.update(path.relative(OUT, file));
+  buildHash.update(await readFile(file));
+}
+const buildId = buildHash.digest('hex').slice(0, 12);
+
 const finished = worker
   .replace("const BUILD_ID = 'dev';", `const BUILD_ID = '${buildId}';`)
   .replace('const BUILD_ASSETS = [];', `const BUILD_ASSETS = ${JSON.stringify(assets)};`);
